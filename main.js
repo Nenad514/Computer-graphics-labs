@@ -1,109 +1,72 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import GUI from 'lil-gui';
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x202028);
+scene.background = new THREE.Color(0xcccccc);
 
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
-camera.position.set(6, 5, 8);
+const camera = new THREE.PerspectiveCamera(
+    75, window.innerWidth / window.innerHeight, 0.01, 10000
+);
+camera.position.set(0,4,10);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
 
+scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+const directionalLight = new THREE.DirectionalLight(0xffffff, 2);
+directionalLight.position.set(5,8,4);
+scene.add(directionalLight);
+
+scene.add(new THREE.GridHelper(40, 40));
+
+const colors = [0xE8431C, 0x1E40FF, 0xF5C518, 0x3ecf8e];
+for (let i = 0; i < 4; i++) {
+    const cube = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 1.5, 1.5),
+        new THREE.MeshStandardMaterial({ color: colors[i] })
+    );
+    cube.position.set(-3 * i * 2, 0.75, -i * 3);
+    scene.add(cube);
+}
+
+const planeA = new THREE.Mesh(
+    new THREE.PlaneGeometry(6, 6),
+    new THREE.MeshStandardMaterial({ color: 0xff0000, side: THREE.DoubleSide })
+);
+planeA.position.set(0, 3, -8);
+scene.add(planeA);
+
+const planeB = new THREE.Mesh(
+    new THREE.PlaneGeometry(6, 6),
+    new THREE.MeshStandardMaterial({ color: 0x0000ff, side: THREE.DoubleSide })
+);  
+planeB.position.set(0, 3, -8.001);
+scene.add(planeB);
+
+const depthMaterial = new THREE.MeshDepthMaterial();
+scene.overrideMaterial = depthMaterial;
+
 const controls = new OrbitControls(camera, renderer.domElement);
 
-scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-const light = new THREE.DirectionalLight(0xffffff, 1.5);
-light.position.set(5, 10, 5);
-scene.add(light);
-
-scene.add(new THREE.GridHelper(20, 20));
-
-const pickables = [];
-
-function addPickable(geometry, color, x) {
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color }));
-  mesh.position.set(x, 0.5, 0);
-  mesh.userData.start = mesh.position.clone();
-  scene.add(mesh);
-  pickables.push(mesh);
+const settings = { near: camera.near, far: camera.far, depth: true };
+function apply() {
+    camera.near = settings.near;
+    camera.far = settings.far;
+    camera.updateProjectionMatrix();
 }
-
-addPickable(new THREE.BoxGeometry(1, 1, 1), 0xff5555, -2);
-addPickable(new THREE.SphereGeometry(0.5, 32, 16), 0x55ff55, 0);
-addPickable(new THREE.ConeGeometry(0.5, 1, 32), 0x5599ff, 2);
-
-const pointer = new THREE.Vector2();
-
-function updatePointer(event) {
-  const rect = renderer.domElement.getBoundingClientRect();
-  pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-  pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-  return pointer;
-}
-
-const raycaster = new THREE.Raycaster();
-const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.5);
-const point = new THREE.Vector3();
-let selected = null;
-let dragging = false;
-
-renderer.domElement.addEventListener('pointerdown', (event) => {
-  updatePointer(event);
-  raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(pickables);
-
-  if (selected) selected.material.emissive.setHex(0x000000);
-
-  if (hits.length > 0) {
-    selected = hits[0].object;
-    if (settings.highlight) selected.material.emissive.setHex(0x444444);
-    dragging = true;
-    controls.enabled = false;
-  } else {
-    selected = null;
-  }
-});
-
-renderer.domElement.addEventListener('pointermove', (event) => {
-  if (!dragging) return;
-  updatePointer(event);
-  raycaster.setFromCamera(pointer, camera);
-  if (raycaster.ray.intersectPlane(plane, point)) {
-    selected.position.x = point.x;
-    selected.position.z = point.z;
-  }
-});
-
-window.addEventListener('pointerup', () => {
-  dragging = false;
-  controls.enabled = true;
-});
-
-const settings = {
-  highlight: true,
-  reset() {
-    pickables.forEach((obj) => obj.position.copy(obj.userData.start));
-  },
-};
 
 const gui = new GUI();
-gui.add(settings, 'highlight').name('Highlight').onChange((on) => {
-  if (selected) selected.material.emissive.setHex(on ? 0x444444 : 0x000000);
+gui.add(settings, 'depth').name('Depth Modal').onChange(v => {
+    scene.overrideMaterial = v ? depthMaterial : null;
 });
-gui.add(settings, 'reset').name('Reset positions');
+gui.add(settings, 'near', 0.001, 5, 0.001).onChange(apply);
+gui.add(settings, 'far', 20, 10000, 10).onChange(apply);
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
-
-function animate() {
-  requestAnimationFrame(animate);
-  controls.update();
-  renderer.render(scene, camera);
+function animate () {
+    requestAnimationFrame(animate);
+    controls.update();
+    renderer.render(scene, camera);
 }
 animate();
